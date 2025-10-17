@@ -1,0 +1,184 @@
+---
+title: "DF1_KI_male_p0.01"
+output: html_document
+---
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+# if (!require("BiocManager", quietly = TRUE))
+#     install.packages("BiocManager")
+# BiocManager::install("DESeq2")
+library(DESeq2)
+library(ggrastr)
+library(RColorBrewer)
+library(ggfortify)
+```
+
+#Load raw count and prepare master dataframe
+```{r}
+Control1 <- read.table("hisat2/mm39_count_RS9_reverse.txt", header = FALSE)
+Control2 <- read.table("hisat2/mm39_count_RS10_reverse.txt", header = FALSE)
+Control3 <- read.table("hisat2/mm39_count_RS11_reverse.txt", header = FALSE)
+Control4 <- read.table("hisat2/mm39_count_RS12_reverse.txt", header = FALSE)
+KI1 <- read.table("hisat2/mm39_count_RS13_reverse.txt", header = FALSE)
+KI2 <- read.table("hisat2/mm39_count_RS14_reverse.txt", header = FALSE)
+KI3 <- read.table("hisat2/mm39_count_RS15_reverse.txt", header = FALSE)
+KI4 <- read.table("hisat2/mm39_count_RS16_reverse.txt", header = FALSE)
+
+colnames(Control1)=c("gene", "Control1")
+colnames(Control2)=c("gene", "Control2")
+colnames(Control3)=c("gene", "Control3")
+colnames(Control4)=c("gene", "Control4")
+colnames(KI1)=c("gene", "KI1")
+colnames(KI2)=c("gene", "KI2")
+colnames(KI3)=c("gene", "KI3")
+colnames(KI4)=c("gene", "KI4")
+
+all <- Reduce(function(...) merge(..., by='gene', all.x=TRUE), list(Control1,Control2,Control3,Control4,KI1,KI2,KI3,KI4))
+all_filtered <- all %>% filter(apply(., 1, function(row) any(grepl("ENSMUSG", row, fixed = TRUE))))
+write.table(all_filtered, file = "master_all_gene_RS.txt", sep="\t", col.names=T, row.names=F, quote=F)
+```
+
+#DEseq2 including everything
+```{r}
+genecounts=read.table("master_all_gene_RS.txt", header=TRUE, row.names=1, fill=TRUE, sep="\t")
+
+conds <- factor(c("RS_ctrl","RS_ctrl","RS_ctrl","RS_ctrl","RS_df1_KI","RS_df1_KI","RS_df1_KI","RS_df1_KI"))
+coldata <- data.frame(condition = conds)
+rownames(coldata) <- colnames(genecounts)
+
+dds <- DESeqDataSetFromMatrix(
+  countData = genecounts,
+  colData = coldata,
+  design = ~ condition
+)
+dds <- estimateSizeFactors(dds)
+dds <- estimateDispersions(dds)
+dds <- nbinomWaldTest(dds)
+cds=dds
+counts_table=counts(dds,normalized=TRUE)
+
+rld <- rlog(dds, blind = FALSE)
+p <- DESeq2::plotPCA(rld, intgroup = "condition")
+p + geom_text(aes(label = name), vjust = -1, size = 3) +
+  ggtitle("PCA of RNA-seq samples")
+ggsave("PCA_DF1_KI_RS_20251017.pdf")
+```
+
+```{r}
+# Save raw counts
+rawcounts=counts(cds,normalized=FALSE)
+# Save normalized counts
+normcounts=counts(cds,normalized=TRUE)
+# Save log2 of normalized counts
+log2counts=log2(normcounts+1)
+```
+
+```{r}
+siglist=c()
+hitarray=c()
+comparisons=0
+for (i in 1:length(sort(unique(conds)))){
+  for (j in i:length(sort(unique(conds)))){
+    if( i != j){
+      comparisons=comparisons+1
+      print(paste(i,j,"comparison ",comparisons))
+      c1=as.character(sort(unique(conds))[i]);
+      c2=as.character(sort(unique(conds))[j]);
+      print(paste(c1,"versus",c2))
+      
+      contrastname=paste(c1,"versus",c2)
+
+      
+      res <- results(dds, contrast=c("condition", c2, c1))
+      res <- res[order(res$padj),]
+      
+      
+      res_output=res;
+      res_output=res_output[rownames(counts(dds)),]
+      
+      for(z in 1:length(colnames(res_output))){
+        colnames(res_output)[z]=paste(c1,"_v_",c2,"_",colnames(res_output)[z],sep="")
+      }
+      counts_table=data.frame(counts_table,res_output)
+      
+      # Volcano Plot and Heatmaps of significant hits.
+      sig_p=0.01
+      sig_lfc=1
+      z=res
+      hitlist = rownames(res[(abs(z$log2FoldChange) > sig_lfc) & (z$padj <= sig_p) & (!is.na(z$log2FoldChange)) & (!is.na(z$padj)),])
+      hitlistids = (abs(z$log2FoldChange) > sig_lfc) & (z$padj <= sig_p) & (!is.na(z$log2FoldChange)) & (!is.na(z$padj))
+      
+      hitarray[[comparisons]]=hitlist
+      
+      hitlistup = rownames(res[((z$log2FoldChange) > sig_lfc) & (z$padj <= sig_p) & (!is.na(z$log2FoldChange)) & (!is.na(z$padj)),])
+      hitlistdown = rownames(res[((z$log2FoldChange) < -sig_lfc) & (z$padj <= sig_p) & (!is.na(z$log2FoldChange)) & (!is.na(z$padj)),])
+      
+      siglist=c(siglist,hitlist)
+
+m1=apply(counts(dds,normalized=TRUE)[,conds==c1],1,median)
+      m2=apply(counts(dds,normalized=TRUE)[,conds==c2],1,median)
+      
+      plot(log2(m1+1),log2(m2+1),xlab=c1,ylab=c2,pch=19,cex=0.5,col="grey",main=paste(contrastname,"Pairwise Plot RAW"))
+      if (length(hitlist)>=1){
+      points(log2(m1+1)[hitlist],log2(m2+1)[hitlist],pch=19,cex=0.5,col="red",main=paste(contrastname,"Pairwise Plot RAW"))
+      text(log2(m1+1)[hitlist],log2(m2+1)[hitlist],labels=hitlist,cex=0.4,pos=2)
+#      text(log2(m1+1)[hitlist[grep("IAP",hitlist)]],log2(m2+1)[hitlist[grep("IAP",hitlist)]],labels=hitlist[grep("IAP",hitlist)],cex=0.4,pos=2,col="red")
+#      legend("topleft",sort(unique(as.character(class[hitlist]))),cex=0.5,fill=classcol[sort(unique(as.character(class[hitlist])))],bty="n")
+      }
+#      legend("topright",paste(length(hitlistdown),"sig.\n genes above line"),cex=0.4)
+#      legend("bottomright",paste(length(hitlistup),"sig.\n genes above line"),cex=0.4)
+      abline(a=0,b=1,lty=2,col="red",lwd=0.5)
+      
+          }
+  }
+}
+   
+```
+
+```{r}
+gene_list <- read.table("/datastore/home/ykabayam/RNAseq/geneID2geneNAME_GRCm39.txt", header = TRUE)
+counts_table$gene_id <- row.names(counts_table)
+full_table <- left_join(counts_table, gene_list)
+#write.table(full_table, file = "/Users/ykabayam/Documents/RNA-seq/DF2_male/Ythdf2_DF1_KI_gene_DESeq2_result_RS_060824.txt", sep="\t", col.names=T, row.names=F, quote=F)
+
+counts_pval_RS <- dplyr::select(full_table, "gene_id", "gene_name", "RS_ctrl_v_RS_df1_KI_log2FoldChange", "RS_ctrl_v_RS_df1_KI_padj")
+
+#log2(norm count+1) PD -> Pachytene, Diplotene; RS -> Round spermatid
+log2_table <- data.frame(log2counts)
+log2_table$gene_id <- row.names(log2_table)
+log2_table <- mutate(log2_table, Mean_RS_Control=rowMeans(log2_table[,c(1,2,3,4)])) %>% mutate(Mean_RS_df1_KI=rowMeans(log2_table[,c(5,6,7,8)]))
+plot_log2 <- left_join(log2_table, counts_pval_RS)
+
+#p<0.01 de-regulated genes
+significant_up_RS <- plot_log2[plot_log2$RS_ctrl_v_RS_df1_KI_padj < 0.01 & plot_log2$RS_ctrl_v_RS_df1_KI_log2FoldChange >= 1 & !is.na(plot_log2$RS_ctrl_v_RS_df1_KI_log2FoldChange) & !is.na(plot_log2$RS_ctrl_v_RS_df1_KI_padj), ] #82
+
+significant_down_RS <- plot_log2[plot_log2$RS_ctrl_v_RS_df1_KI_padj < 0.01 & plot_log2$RS_ctrl_v_RS_df1_KI_log2FoldChange <= -1 & !is.na(plot_log2$RS_ctrl_v_RS_df1_KI_log2FoldChange) & !is.na(plot_log2$RS_ctrl_v_RS_df1_KI_padj), ] #155
+
+#Output the list of genes
+write.table(significant_up_RS, file = "RS_DF1KI_gene_up_p0.01.txt", sep="\t", col.names=T, row.names=F, quote=F)
+
+write.table(significant_down_RS, file = "RS_DF1KI_gene_down_p0.01.txt", sep="\t", col.names=T, row.names=F, quote=F)
+
+Ythdf1 <- filter(plot_log2, gene_name == "Ythdf1")
+Ythdf2 <- filter(plot_log2, gene_name == "Ythdf2")
+```
+
+```{r}
+ggplot() + geom_point_rast(data=plot_log2, aes (x = Mean_RS_Control, y = Mean_RS_df1_KI), color = "gray") + theme_classic(base_size = 10) +
+  geom_point_rast(data = significant_up_RS, aes (x = Mean_RS_Control, y = Mean_RS_df1_KI), color = "red") +
+  geom_point_rast(data = significant_down_RS, aes (x = Mean_RS_Control, y = Mean_RS_df1_KI), color = "red") +
+  geom_text(data = Ythdf2, aes(x = Mean_RS_Control, y = Mean_RS_df1_KI, label=gene_name), hjust=1, vjust=1, size=3) +
+  geom_text(data = Ythdf1, aes(x = Mean_RS_Control, y = Mean_RS_df1_KI, label=gene_name), hjust=1, vjust=1, size=3) +
+  geom_point_rast(data = Ythdf2, aes (x = Mean_RS_Control, y = Mean_RS_df1_KI), color = "blue") +
+  geom_point_rast(data = Ythdf1, aes (x = Mean_RS_Control, y = Mean_RS_df1_KI), color = "blue") +
+ # geom_text(data = significant_up_RS, aes(x = Mean_RS_Control, y = Mean_RS_df1_KI, label=gene_name), hjust=1, vjust=1, size=3) + 
+#  geom_text(data = significant_down_RS, aes(x = Mean_RS_Control, y = Mean_RS_df1_KI, label=gene_name), hjust=1, vjust=1, size=3) +
+  geom_abline(slope = 1, color="black", lty=2, lwd=0.5) +
+  labs(x = "log2(normalised count+1) +/+", y = "log2(normalised count+1) DF1/DF1", title = "DEG in Round spermatids (p<0.01)")
+
+ggsave("plots/DESeq2_log2_ggplot_genes_df1_KI_p0.01_RS_mm39.pdf", width = 5, height = 5)
+```
+
