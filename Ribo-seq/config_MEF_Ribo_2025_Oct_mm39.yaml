@@ -1,0 +1,22 @@
+#mirnas: "/datastore/home/ykabayam/tools/bowtie2_index/miRNA_Mus_mature"
+#mmu: "/datastore/home/ykabayam/tools/bowtie2_index/mmu_T"
+#hairpin: "/datastore/home/ykabayam/tools/bowtie2_index/mus_hairpin_T"
+#rRNA: "/datastore/home/ykabayam/tools/bowtie2_index/mus_rRNA_ensemble"
+#tRNA: "/datastore/home/ykabayam/tools/bowtie2_index/mus_tRNA_ENA"
+#snoRNA: "/datastore/home/ykabayam/tools/bowtie2_index/mus_snoRNA_Rfam"
+ncRNA: "/datastore/home/ykabayam/tools/bowtie_index/Mus_musculus_tRNA_rRNA_snoRNA_snRNA_scRNA_srpRNA"
+#nrRNA: "/datastore/home/ykabayam/tools/bowtie_index/UCSC_mm10_rmsk_not_retro"
+#teRNA: "/datastore/home/ykabayam/tools/bowtie_index/UCSC_mm10_rmsk_retro"
+genome: "/datastore/home/ykabayam/tools/Mus_musculus/UCSC_mm39/mm39"
+#bedTE: "/datastore/home/ykabayam/tools/Mus_musculus/UCSC_mm10/Repeatmasker_mm10_TE.bed"
+#bedGenes: "/datastore/home/ykabayam/tools/Mus_musculus/UCSC_mm10/RefSeq_genes_refFlat_mm10.bed"
+#familyTE: "/datastore/home/ykabayam/tools/Mus_musculus/UCSC_mm10/Sequence/list_LINE_SINE_LTR.txt"
+
+
+samples:
+  1:
+  2:
+  3:
+  4:
+  5:
+  6:
